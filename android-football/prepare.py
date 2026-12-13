@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 BRANDS = {
-    "goal": ("mm.futurecode.sportsjournal", "future-code-journal", "ဂိုးဇုံ အားကစားဂျာနယ်", "fc_goal", 7, "1.0.6"),
+    "goal": ("mm.futurecode.sportsjournal", "future-code-journal", "ဂိုးဇုံ အားကစားဂျာနယ်", "fc_goal", 8, "1.0.7"),
     "ykz": ("com.futurecode.ykzsoccertips", "ykz-family", "YKZ Soccer Tips", "fc_ykz", 7, "1.2.4"),
     "bw": ("com.futurecode.bwsportjournal", "bw-sport", "BW Sport Journal", "fc_bw", 6, "1.0.5"),
     "kothet": ("com.futurecode.kothetfamilyjournal", "ko-thet-family", "Ko Thet Family Journal", "fc_kothet", 7, "1.0.6"),
@@ -33,6 +33,12 @@ def prepare(brand, config):
         value = value.replace("/future-code-journal/", f"/{route}/")
         value = value.replace("ဂိုးဇုံ အားကစား ဂျာနယ်", label)
         value = value.replace("Goal Zone Sports Journal", label)
+        if brand == "goal":
+            # Use the owner's confirmed ChatGPT gateway only for Goal Zone.
+            value = value.replace("future-code-football-daily.pages.dev", "future-code-football-connect.cheeky-elf-5504.chatgpt.site")
+            value = value.replace("မချိတ်နိုင်ပါက VPN ဖြင့် စမ်းကြည့်နိုင်ပါသည်။", "ပြန်ချိတ်မယ် ကို နှိပ်ပြီး ပြန်စမ်းပါ။")
+            value = value.replace('Policy.HOME+"#fcj-ai"', 'Policy.HOME+"?section=ai"')
+            value = value.replace('Policy.HOME+"odds"', 'Policy.HOME+"odds.html"')
         if source.name == "Policy.java":
             # The WebView and notification deep link remain restricted to this brand.
             value = re.sub(r"public static boolean trustedApk\(String value\)\{.*?\}\s*$", "public static boolean trustedApk(String value){try{java.net.URI u=new java.net.URI(value);return \"https\".equals(u.getScheme())&&\"github.com\".equals(u.getHost())&&u.getPath().startsWith(\"/futurecode064-cyber/future-code-football-daily/releases/download/\")&&u.getPath().endsWith(\".apk\");}catch(Exception e){return false;}}\n}", value, flags=re.S)
@@ -48,6 +54,15 @@ def prepare(brand, config):
     shutil.copyfile(ROOT / "PushService.java", java / "PushService.java")
     shutil.copytree(REPO / "android-journal/res", main / "res")
     shutil.copytree(REPO / "android-journal/assets", main / "assets")
+    if brand == "goal":
+        hook = main / "assets/native-save.js"
+        script = hook.read_text(encoding="utf-8")
+        # Check the page origin dynamically, including the approved gateway, and
+        # retain the actual blob until FileReader finishes.
+        script = script.replace(r"/^https:\/\/future-code-football-daily\.pages\.dev\//.test(u)", "(function(){try{return new URL(u,location.href).origin===location.origin}catch(e){return false}})()")
+        if "new URL(u,location.href).origin===location.origin" not in script:
+            raise ValueError("Goal Zone image download origin patch not applied")
+        hook.write_text(script, encoding="utf-8")
     icon = ROOT / "bcf-logo.png" if brand == "bcf" else REPO / "football-daily" / route / "assets/logo.webp"
     if icon.suffix == ".webp":
         from PIL import Image

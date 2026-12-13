@@ -1,0 +1,43 @@
+name: Goal Zone v1.0.7 candidate build and native download QA
+on:
+  push:
+    branches: [fix/goal-zone-chatgpt-v107-20261213]
+    paths: ['android-football/prepare.py', '.github/workflows/goal-zone-chatgpt-v107.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Compile original Goal Zone project
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          python3 -m pip install --user pillow
+          python3 android-football/prepare.py goal --config android-football/google-services.json > /tmp/meta.json
+          python3 - <<'PY'
+          import json, pathlib
+          m=json.load(open('/tmp/meta.json'))
+          assert m['package']=='mm.futurecode.sportsjournal' and m['versionCode']==8 and m['versionName']=='1.0.7'
+          root=pathlib.Path('android-football/app/src/main')
+          for name in ['Policy.java','Net.java']:
+              assert 'future-code-football-connect.cheeky-elf-5504.chatgpt.site' in (root/'java/mm/futurecode/sportsjournal'/name).read_text()
+          assert 'new URL(u,location.href).origin===location.origin' in (root/'assets/native-save.js').read_text()
+          PY
+          gradle -p android-football -PfcPackage=mm.futurecode.sportsjournal -PfcVersionCode=8 -PfcVersionName=1.0.7 :app:assembleRelease
+          mkdir -p output
+          cp android-football/app/build/outputs/apk/release/app-release-unsigned.apk output/Goal-Zone-v1.0.7-UNSIGNED.apk
+          cp /tmp/meta.json output/meta.json
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" output/
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging output/Goal-Zone-v1.0.7-UNSIGNED.apk > output/badging.txt
+          grep -q "package: name='mm.futurecode.sportsjournal' versionCode='8' versionName='1.0.7'" output/badging.txt
+          sha256sum output/Goal-Zone-v1.0.7-UNSIGNED.apk > output/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goal-zone-v107-unsigned-candidate
+          path: output/
