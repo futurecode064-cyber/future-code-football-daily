@@ -1,0 +1,28 @@
+name: Publish verified Goal Zone 1.0.7
+on:
+  push:
+    branches: [release/goal-zone-v107-20261213]
+    paths: ['.github/workflows/publish-goal-v107.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble exact owner-signed APK
+        run: |
+          mkdir -p output
+          cat goal-v107-payload/part-* > output/Goal-Zone-v1.0.7-SIGNED.apk
+          echo 'fa16eb0a957fbad93785828a11d17c03c4c47a45faf881a55d83810c66309bb3  output/Goal-Zone-v1.0.7-SIGNED.apk' | sha256sum -c -
+          test "$(stat -c%s output/Goal-Zone-v1.0.7-SIGNED.apk)" = 3212177
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs output/Goal-Zone-v1.0.7-SIGNED.apk | tee /tmp/cert
+          grep -q '98407044295dba61390bf38c452aa2d8dc8bcfc7390261680bbccbf30d6a66a4' /tmp/cert
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging output/Goal-Zone-v1.0.7-SIGNED.apk | grep -q "package: name='mm.futurecode.sportsjournal' versionCode='8' versionName='1.0.7'"
+          sha256sum output/Goal-Zone-v1.0.7-SIGNED.apk > output/SHA256SUMS.txt
+      - name: Publish APK only after verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create goal-zone-v1.0.7-signed-20261213 output/Goal-Zone-v1.0.7-SIGNED.apk output/SHA256SUMS.txt --title 'Goal Zone Journal v1.0.7' --notes 'Owner-signed compatible update. Uses the approved ChatGPT website and native PNG download origin. Physical handset and ZIP download testing remain pending.' --target "${GITHUB_SHA}"
