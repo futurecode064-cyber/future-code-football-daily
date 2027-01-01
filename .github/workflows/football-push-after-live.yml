@@ -69,7 +69,8 @@ jobs:
             git switch -C football-push-state FETCH_HEAD
           else
             git switch --orphan football-push-state
-            git rm -rf . >/dev/null
+            # switch --orphan already removes tracked files. Refuse to include unrelated files.
+            test -z "$(git ls-files)"
           fi
           cp "$STATE" state.json
           git add state.json
